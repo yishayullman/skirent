@@ -634,6 +634,7 @@
 
 <script src="/skirent-wj3-image.js"></script>
 <script src="/skirent-inventory-additions.js"></script>
+<script src="/skirent-inventory-kids.js"></script>
 <script>
     let currentImageIndex = {};
 
@@ -1083,6 +1084,10 @@
 
     if (Array.isArray(window.SKIRENT_INVENTORY_ADDITIONS)) {
         products.push(...window.SKIRENT_INVENTORY_ADDITIONS.map(p => ({ ...p, price: prices[p.cat] })));
+    }
+
+    if (Array.isArray(window.SKIRENT_INVENTORY_KIDS)) {
+        products.push(...window.SKIRENT_INVENTORY_KIDS.map(p => ({ ...p, price: prices[p.cat] })));
     }
 
     // קסדות חדשות שהתקבלו (נובמבר 2026): 4 אפורות למבוגרים ואחת שחורה לילדים.
