@@ -505,6 +505,14 @@
         <button class="modal-close" onclick="closePopups()" aria-label="סגור">×</button>
     </div>
     <div class="modal-body">
+        <section class="google-reviews-link" aria-labelledby="google-reviews-title">
+            <div class="google-reviews-copy">
+                <h4 id="google-reviews-title" data-i18n="googleReviewsTitle">ביקורות ב־Google Maps</h4>
+                <p data-i18n="googleReviewsText">קראו ביקורות בכרטיס העסק של Skirent.</p>
+            </div>
+            <a class="btn btn-outline" data-i18n="googleReviewsOpen" href="https://www.google.com/maps/search/?api=1&amp;query=skirent-il&amp;query_place_id=ChIJsRJMMnBLHRURPfn0Nsr-hvg" target="_blank" rel="noopener noreferrer">פתיחה ב־Google Maps</a>
+        </section>
+        <h4 class="site-reviews-title" data-i18n="siteReviewsTitle">ביקורות שנכתבו באתר</h4>
         <div id="reviews-summary" class="review-summary" style="display:none;"></div>
 
         <div class="review-filters">
@@ -727,6 +735,7 @@
             closeCalcBtn: 'סגור מחשבון',
             contactTitle: 'פרטי איסוף וקשר', addressLabel: '🏠 כתובת:', phoneLabel: '📞 טלפון:',
             navigateBtn: '📍 ניווט ליעד', whatsappBtn: '💬 שלח לנו הודעה בוואטסאפ', closeBtn: 'סגור',
+            googleReviewsTitle: 'ביקורות ב־Google Maps', googleReviewsText: 'קראו ביקורות בכרטיס העסק של Skirent.', googleReviewsOpen: 'פתיחה ב־Google Maps', siteReviewsTitle: 'ביקורות שנכתבו באתר',
             reviewsTitle: '⭐ ביקורות לקוחות', filterAllRatings: 'כל הדירוגים', stars5: '5 כוכבים', stars4: '4 כוכבים',
             stars3: '3 כוכבים', stars2: '2 כוכבים', stars1: 'כוכב אחד', sortNewest: 'החדשות ביותר',
             sortHighest: 'דירוג גבוה קודם', sortLowest: 'דירוג נמוך קודם', writeReviewTitle: 'כתבו ביקורת משלכם',
@@ -854,6 +863,7 @@
             closeCalcBtn: 'Close Calculator',
             contactTitle: 'Pickup & Contact Info', addressLabel: '🏠 Address:', phoneLabel: '📞 Phone:',
             navigateBtn: '📍 Navigate There', whatsappBtn: '💬 Message Us on WhatsApp', closeBtn: 'Close',
+            googleReviewsTitle: 'Google Maps reviews', googleReviewsText: 'Read reviews on the Skirent business listing.', googleReviewsOpen: 'Open in Google Maps', siteReviewsTitle: 'Reviews written on this site',
             reviewsTitle: '⭐ Customer Reviews', filterAllRatings: 'All Ratings', stars5: '5 Stars', stars4: '4 Stars',
             stars3: '3 Stars', stars2: '2 Stars', stars1: '1 Star', sortNewest: 'Newest First',
             sortHighest: 'Highest Rated First', sortLowest: 'Lowest Rated First', writeReviewTitle: 'Write Your Own Review',
@@ -2670,3 +2680,4 @@
 </script>
 </body>
     </html>
+
