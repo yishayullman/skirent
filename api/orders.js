@@ -35,6 +35,32 @@ function bundleComposed(typeId, items) {
   if (!want || items.length !== want.length) return false;
   return items.every((bi, i) => { const info = productInfo(bi.id); return info && info.cat === want[i]; });
 }
+// איחוד אוטומטי של פריטים בודדים לחבילות (אותו כלל כמו autoBundleCart ב-index.html):
+// קומפלט (מעיל+מכנס+קסדה+כפפות+גוגלס) קודם, אחר כך מעיל+מכנס. ילדים מותאמים רק לילדים.
+// חליפה (cat 'חליפה') לא מופיעה ב-BUNDLE_CATS ולכן נשארת פריט בודד. cat ומחיר נגזרים מה-id בצד שרת בלבד.
+function autoBundleServer(validatedItems) {
+  // Stock IDs predate the age segment convention. Keep this list in sync with the other bundler.
+  const kidsStockIds = new Set(['coat-stock-kj2', 'coat-stock-kj3', 'מכנס-stock-kp6']);
+  const grp = u => { const seg = String(u.id).split('-')[1]; return (seg === 'ילדים' || seg === 'kids' || kidsStockIds.has(u.id)) ? 'ילדים' : 'מבוגרים'; };
+  const units = [];
+  for (const it of validatedItems) for (let i = 0; i < it.qty; i++) units.push({ id: it.id, name: it.name, cat: it.cat, size: it.size, price: it.price });
+  const bundles = [], rest = [];
+  for (const g of ['ילדים', 'מבוגרים']) {
+    const pool = { 'מעיל': [], 'מכנס': [], 'קסדה': [], 'כפפות': [], 'גוגלס': [] };
+    units.filter(u => grp(u) === g).forEach(u => { if (pool[u.cat]) pool[u.cat].push(u); else rest.push(u); });
+    const fullCount = Math.min(...Object.values(pool).map(a => a.length));
+    for (let i = 0; i < fullCount; i++) bundles.push({ typeId: 'full', gender: g, items: BUNDLE_CATS.full.map(c => pool[c].shift()) });
+    const duoCount = Math.min(pool['מעיל'].length, pool['מכנס'].length);
+    for (let i = 0; i < duoCount; i++) bundles.push({ typeId: 'duo', gender: g, items: [pool['מעיל'].shift(), pool['מכנס'].shift()] });
+    Object.values(pool).forEach(a => rest.push(...a));
+  }
+  const restLines = [];
+  for (const u of rest) {
+    const line = restLines.find(l => l.id === u.id && l.size === u.size);
+    if (line) line.qty++; else restLines.push({ id: u.id, name: u.name, cat: u.cat, size: u.size, qty: 1, price: u.price });
+  }
+  return { bundles, restLines };
+}
 // מלאי לפי מוצר+מידה (עותק של productStock ב-index.html; ברירת מחדל יחידה אחת).
 // אם משנים מלאי באתר - לעדכן גם כאן (יש בדיקה שמשווה בין השניים).
 const PRODUCT_STOCK = { 'קסדה-גברים-1': 4, 'קסדה-נשים-1': 4, 'קסדה-ילדים-1': 1, 'קסדה-מבוגרים-1': 4, 'קסדה-ילדים-2': 1 };
@@ -222,28 +248,53 @@ export default async function handler(req, res) {
       if (!Number.isFinite(weeks) || weeks < 1 || weeks > 52) return res.status(400).json({ error: 'תאריכים לא תקינים' });
 
       // חישוב סכום בצד שרת בלבד - המחיר שהלקוח שולח לא נתפס
-      let total = 0;
-      const itemSnapshots = [];
+      const validatedItems = [];
       for (const it of items.slice(0, 50)) {
         const info = productInfo(it.id);
         if (!info) return res.status(400).json({ error: 'invalid_order' });
-        const cat = info.cat;
-        const price = info.price;
-        const qty = Math.max(1, Math.min(20, Math.round(Number(it.qty) || 1)));
-        const lineTotal = price * weeks * qty;
-        total += lineTotal;
-        itemSnapshots.push({
+        validatedItems.push({
           id: String(it.id || '').slice(0, 60),
           name: String(it.name || '').slice(0, 60),
-          cat,
+          cat: info.cat,
           size: String(it.size || '').slice(0, 10),
-          qty,
-          unitPrice: price,
+          qty: Math.max(1, Math.min(20, Math.round(Number(it.qty) || 1))),
+          price: info.price,
+        });
+      }
+
+      // איחוד אוטומטי של פריטים בודדים לחבילות - אותו כלל כמו autoBundleCart באתר,
+      // כדי שהסכום שהלקוח ראה בסל יהיה הסכום שמחושב בהזמנה.
+      const auto = autoBundleServer(validatedItems);
+
+      let total = 0;
+      const itemSnapshots = [];
+      for (const r of auto.restLines) {
+        const lineTotal = r.price * weeks * r.qty;
+        total += lineTotal;
+        itemSnapshots.push({
+          id: r.id,
+          name: r.name,
+          cat: r.cat,
+          size: r.size,
+          qty: r.qty,
+          unitPrice: r.price,
           lineTotal,
         });
       }
 
       const bundleSnapshots = [];
+      for (const b of auto.bundles) {
+        const lineTotal = BUNDLE_PRICES[b.typeId] * weeks;
+        total += lineTotal;
+        bundleSnapshots.push({
+          typeId: b.typeId,
+          label: BUNDLE_LABELS[b.typeId],
+          gender: b.gender,
+          auto: true,
+          items: b.items.map(bi => ({ id: bi.id, name: bi.name, size: bi.size })),
+          lineTotal,
+        });
+      }
       for (const b of bundles.slice(0, 20)) {
         const typeId = BUNDLE_PRICES[b.typeId] ? b.typeId : null;
         if (!typeId) return res.status(400).json({ error: 'חבילה לא מוכרת' });

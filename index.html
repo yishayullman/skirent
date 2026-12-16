@@ -753,6 +753,7 @@
             actionSuccessToast: 'הפעולה בוצעה בהצלחה!', adminWrongPasswordToast: 'סיסמת מנהל שגויה. נסה להיכנס לפאנל הניהול שוב.',
             serverUpdateErrorToast: 'תקלה בעדכון השרת. נסה שוב בעוד רגע.', networkSaveErrorToast: 'תקלה ברשת בשמירה לענן. נסה שוב בעוד רגע.',
             bundleItemBlockedToast: 'אחד הפריטים תפוס בתאריכים שבחרת. אנא שנה מוצר או מידה.', bundleAddedToast: 'החבילה נוספה לסל!',
+            autoBundleTag: '✨ חבילה אוטומטית', autoBundleSaved: (sum) => `חסכת ₪${sum} לעומת פריטים בודדים`,
             invalidHeightWeightToast: 'אנא הזינו ערכי גובה ומשקל תקינים.', nameRequiredForOrderToast: 'נא להזין שם מלא להזמנה לפני התשלום',
             datesRequiredToast: 'נא לבחור תאריכי השכרה בסל או בראש העמוד', blockDatesRequiredToast: 'יש לבחור תאריכים לחסימה',
             blockEndBeforeStartToast: 'תאריך הסיום לא יכול להיות לפני תאריך ההתחלה', reviewNameRequiredToast: 'נא להזין שם.',
@@ -881,6 +882,7 @@
             actionSuccessToast: 'Done successfully!', adminWrongPasswordToast: 'Incorrect admin password. Please try logging into the admin panel again.',
             serverUpdateErrorToast: 'There was a problem updating the server. Please try again shortly.', networkSaveErrorToast: 'Network error while saving to the cloud. Please try again shortly.',
             bundleItemBlockedToast: 'One of the items is unavailable for the dates you chose. Please change the product or size.', bundleAddedToast: 'Bundle added to cart!',
+            autoBundleTag: '✨ Auto bundle', autoBundleSaved: (sum) => `You saved ₪${sum} vs. separate items`,
             invalidHeightWeightToast: 'Please enter valid height and weight values.', nameRequiredForOrderToast: 'Please enter your full name before paying',
             datesRequiredToast: 'Please select rental dates in the cart or at the top of the page', blockDatesRequiredToast: 'Please select dates to block',
             blockEndBeforeStartToast: 'End date cannot be before start date', reviewNameRequiredToast: 'Please enter your name.',
@@ -1006,6 +1008,53 @@
         full: { id: 'full', cats: ['מעיל', 'מכנס', 'קסדה', 'כפפות', 'גוגלס'], price: 300, labelHe: 'חבילת קומפלט (הכל)', labelEn: 'Complete Bundle (Everything)' }
     };
     let selectedBundleType = 'full';
+
+    // איחוד אוטומטי של פריטים בודדים לחבילות משתלמות: קומפלט (כל 5 הפריטים) קודם, אחר כך מעיל+מכנס.
+    // חליפות (set) כבר במחיר חבילה ולא נכללות. ילדים מותאמים רק לילדים, כל השאר מתאחד יחד.
+    // אותו כלל בדיוק רץ גם בצד שרת (api/orders.js), כדי שהסכום בסל יהיה הסכום שמחושב בהזמנה.
+    function autoBundleCart() {
+        // Stock IDs predate the age segment convention. Keep this list in sync with the other bundler.
+        const kidsStockIds = new Set(['coat-stock-kj2', 'coat-stock-kj3', 'מכנס-stock-kp6']);
+        const grp = u => { const seg = String(u.id).split('-')[1]; return (seg === 'ילדים' || seg === 'kids' || kidsStockIds.has(u.id)) ? 'ילדים' : 'מבוגרים'; };
+        const units = [];
+        cartItems.forEach(item => {
+            const p = products.find(x => x.id === item.id);
+            const qty = Math.max(1, Number(item.qty) || 1);
+            for (let i = 0; i < qty; i++) units.push({ id: item.id, size: item.size, name: p ? p.name : item.id, cat: p ? p.cat : '', set: !!(p && p.set) });
+        });
+        const bundles = [], rest = [];
+        ['ילדים', 'מבוגרים'].forEach(g => {
+            const pool = { 'מעיל': [], 'מכנס': [], 'קסדה': [], 'כפפות': [], 'גוגלס': [] };
+            units.filter(u => grp(u) === g).forEach(u => { if (!u.set && pool[u.cat]) pool[u.cat].push(u); else rest.push(u); });
+            const fullCount = Math.min(...Object.values(pool).map(a => a.length));
+            for (let i = 0; i < fullCount; i++) bundles.push({ typeId: 'full', gender: g, auto: true, items: bundleTypes.full.cats.map(c => pool[c].shift()) });
+            const duoCount = Math.min(pool['מעיל'].length, pool['מכנס'].length);
+            for (let i = 0; i < duoCount; i++) bundles.push({ typeId: 'duo', gender: g, auto: true, items: [pool['מעיל'].shift(), pool['מכנס'].shift()] });
+            Object.values(pool).forEach(a => rest.push(...a));
+        });
+        // איגוד היתרה חזרה לשורות מוצר+מידה (כמו בסל הרגיל)
+        const restLines = [];
+        rest.forEach(u => {
+            const line = restLines.find(l => l.id === u.id && l.size === u.size);
+            if (line) line.qty++; else restLines.push({ id: u.id, size: u.size, qty: 1 });
+        });
+        return { bundles, restLines };
+    }
+
+    // הסרת חבילה אוטומטית = הורדת יחידה אחת מכל פריט שמרכיב אותה
+    function removeAutoBundle(bIdx) {
+        const auto = autoBundleCart();
+        const b = auto.bundles[bIdx];
+        if (!b) return;
+        b.items.forEach(u => {
+            const idx = cartItems.findIndex(i => i.id === u.id && i.size === u.size);
+            if (idx > -1) {
+                const q = Math.max(1, Number(cartItems[idx].qty) || 1) - 1;
+                if (q <= 0) cartItems.splice(idx, 1); else cartItems[idx].qty = q;
+            }
+        });
+        updateUI();
+    }
 
     let products = [
         { id: 'coat-men-1', name: 'מעיל גברים 1', cat: 'מעיל', gender: 'גברים', price: 150, image: 'images/coat-men-1.jpg' },
@@ -1835,7 +1884,33 @@
                     </div>`;
             });
 
-            cartItems.forEach((item) => {
+            // חבילות אוטומטיות: פריטים בודדים שמתאימים להגדרת חבילה מוצגים כחבילה במחיר חבילה
+            const auto = autoBundleCart();
+            auto.bundles.forEach((b, bIdx) => {
+                const bType = bundleTypes[b.typeId] || bundleTypes.full;
+                total += bType.price * weeks;
+                const translatedGender = genderNames[currentLang][b.gender] || b.gender;
+                const bundleLabelText = currentLang === 'he' ? bType.labelHe : bType.labelEn;
+                const singleSum = b.items.reduce((s2, it) => s2 + (prices[it.cat] || 0), 0);
+                const saved = (singleSum - bType.price) * weeks;
+                htmlContent += `
+                    <div class="cart-bundle-item">
+                        <div class="cb-head">
+                            <b>🎁 ${bundleLabelText} - ${translatedGender} · ${t('autoBundleTag')}</b>
+                            <span class="cb-price">₪${bType.price * weeks}</span>
+                            <span class="remove-btn" onclick="removeAutoBundle(${bIdx})" title="הסר">×</span>
+                        </div>
+                        <div class="cb-items">
+                            ${b.items.map(item => {
+                                const prod = products.find(p => p.id === item.id);
+                                return `${prod ? translateProductName(prod) : item.name} (${item.size})`;
+                            }).join(' • ')}
+                            ${saved > 0 ? `<br><small>${t('autoBundleSaved', saved)}</small>` : ''}
+                        </div>
+                    </div>`;
+            });
+
+            auto.restLines.forEach((item) => {
                 const productData = products.find(p => p.id === item.id);
                 if(productData) {
                     const qty = Math.max(1, Number(item.qty) || 1);
@@ -1975,20 +2050,25 @@
         msg += `שם הלקוח: ${nameInput.value}\n`;
         msg += `תאריכים: ${sInput.value} עד ${eInput.value}\n\n`;
 
-        if(cartBundles.length > 0) {
+        const autoMsg = autoBundleCart();
+        if(cartBundles.length > 0 || autoMsg.bundles.length > 0) {
             msg += `--- חבילות ---\n`;
             cartBundles.forEach((b, i) => {
                 const bType = bundleTypes[b.typeId] || bundleTypes.full;
                 msg += `🎁 ${bType.labelHe} (${b.gender}):\n${b.items.map(it => `  - ${it.name} (מידה: ${it.size})`).join('\n')}\n`;
             });
+            autoMsg.bundles.forEach(b => {
+                const bType = bundleTypes[b.typeId] || bundleTypes.full;
+                msg += `🎁 ${bType.labelHe} (${b.gender}, אוטומטי):\n${b.items.map(it => `  - ${it.name} (מידה: ${it.size})`).join('\n')}\n`;
+            });
             msg += `\n`;
         }
 
-        if(cartItems.length > 0) {
+        if(autoMsg.restLines.length > 0) {
             msg += `--- פריטים בודדים ---\n`;
-            cartItems.forEach(i => {
+            autoMsg.restLines.forEach(i => {
                 const p = products.find(x => x.id === i.id);
-                if(p) msg += `• ${p.name} (מידה: ${i.size})\n`;
+                if(p) msg += `• ${p.name} (מידה: ${i.size})${i.qty > 1 ? ' ×' + i.qty : ''}\n`;
             });
         }
 
@@ -2444,7 +2524,7 @@
 
         list.innerHTML = visible.map(o => {
             const desc = [
-                ...(o.bundles || []).map(b => `🎁 ${escHtml(b.label)} (${escHtml(b.gender)})`),
+                ...(o.bundles || []).map(b => `🎁 ${escHtml(b.label)} (${escHtml(b.gender)}${b.auto ? ', אוטומטי' : ''})`),
                 ...(o.items || []).map(i => `${escHtml(i.name)} (${escHtml(i.size)}) ×${i.qty}`)
             ].join(' • ');
             const status = o.status || 'pending';
