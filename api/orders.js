@@ -68,18 +68,14 @@ const PRODUCT_STOCK = { 'קסדה-גברים-1': 4, 'קסדה-נשים-1': 4, '�
 const BLOCKS_READ_TIMEOUT_MS = 4000;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Keep these new catalog IDs unavailable until the store confirms each exact inventory hold.
-const INVENTORY_LAUNCH_HOLDS = {
-  'coat-stock-wj2': { size: 'XL', startDate: '2026-12-17', endDate: '2026-12-30' },
-  'מכנס-stock-mp6': { size: 'XL', startDate: '2026-12-17', endDate: '2026-12-30' },
-  'מכנס-stock-kp6': { size: '2XL', startDate: '2026-12-17', endDate: '2026-12-30' },
+// Verified physical sizes for the individually mirrored catalog rows.
+const MIRRORED_INVENTORY_SIZE = {
+  'coat-stock-wj2': 'XL',
+  'מכנס-stock-mp6': 'XL',
+  'מכנס-stock-kp6': '2XL',
 };
-function launchHoldPending(id, size, blocks) {
-  if (!Object.prototype.hasOwnProperty.call(INVENTORY_LAUNCH_HOLDS, id)) return false;
-  const expected = INVENTORY_LAUNCH_HOLDS[id];
-  if (size !== expected.size) return true;
-  return !blocks.some(block => block && block.productId === id && block.size === size &&
-    block.startDate === expected.startDate && block.endDate === expected.endDate);
+function isWrongMirroredSize(id, size) {
+  return Object.prototype.hasOwnProperty.call(MIRRORED_INVENTORY_SIZE, id) && MIRRORED_INVENTORY_SIZE[id] !== size;
 }
 
 // חסימות מלאי מה-Bin של האתר (אותו Bin ש-api/blocks.js משתמש בו).
@@ -120,7 +116,7 @@ function findUnavailable(blocks, itemSnapshots, bundleSnapshots, startDate, endD
   bundleSnapshots.forEach(b => b.items.forEach(bi => add(bi.id, bi.size, 1)));
   const taken = [];
   for (const n of needed.values()) {
-    if (launchHoldPending(n.id, n.size, blocks) || isBlocked(blocks, n.id, n.size, startDate, endDate)) taken.push({ id: n.id, size: n.size, reason: 'blocked' });
+    if (isWrongMirroredSize(n.id, n.size) || isBlocked(blocks, n.id, n.size, startDate, endDate)) taken.push({ id: n.id, size: n.size, reason: 'blocked' });
     else if (n.qty > (PRODUCT_STOCK[n.id] || 1)) taken.push({ id: n.id, size: n.size, reason: 'quantity' });
   }
   return taken;
