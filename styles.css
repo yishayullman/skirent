@@ -676,6 +676,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--g
 .contact-row a { color: var(--glacier); font-weight: 700; text-decoration: none; }
 
 /* reviews */
+.google-reviews-link { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 16px; margin-block-end: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--ice); }
+.google-reviews-copy p { margin-block-start: 4px; color: var(--ink-2); font-size: .94rem; }
+.google-reviews-link a.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 9px 14px; background: var(--surface); border: 1px solid var(--line-2); color: var(--night); text-decoration: none; box-shadow: var(--shadow-xs); }
+.google-reviews-link a.btn:hover { border-color: var(--glacier); }
+.site-reviews-title { margin-block-end: 12px; }
 .review-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
 .review-filters select { min-height: 44px; font-size: .92rem; }
 .review-summary { text-align: center; margin-bottom: 18px; padding: 18px; border-radius: 16px; background: #fffaeb; }
@@ -971,3 +976,4 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--g
 
 /* תאריכי השכרה בתוך הסל */
 .cart-date-fields .field input { min-width: 0; width: 100%; box-sizing: border-box; }
+
