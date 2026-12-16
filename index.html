@@ -1142,7 +1142,7 @@
     }
 
     if (Array.isArray(window.SKIRENT_INVENTORY_ADDITIONS)) {
-        products.push(...window.SKIRENT_INVENTORY_ADDITIONS.map(p => ({ ...p, price: prices[p.cat] })));
+        products.push(...window.SKIRENT_INVENTORY_ADDITIONS.map(p => ({ ...p, price: prices[p.cat], mirroredInventory: true })));
     }
 
     if (Array.isArray(window.SKIRENT_INVENTORY_KIDS)) {
@@ -1183,6 +1183,7 @@
     let blockedDatesFromServer = []; 
     let reviewsFromServer = [];
     let cloudLoadFailed = false;
+    let mirroredAvailabilityLoaded = false;
 
     function showToast(message, type = 'info', duration = 4000) {
         const toastEl = document.getElementById('toast');
@@ -1210,7 +1211,8 @@
             const res = await fetch(API_BASE);
             if (!res.ok) throw new Error("bad response");
             const data = await res.json();
-            blockedDatesFromServer = data.blocks || [];
+            mirroredAvailabilityLoaded = Array.isArray(data.blocks);
+            blockedDatesFromServer = mirroredAvailabilityLoaded ? data.blocks : [];
             reviewsFromServer = data.reviews || [];
             cloudLoadFailed = false;
             document.getElementById('cloud-status').style.display = 'none';
@@ -1231,6 +1233,8 @@
         } catch (e) {
             console.log("שגיאה בטעינת נתונים מהענן", e);
             cloudLoadFailed = true;
+            mirroredAvailabilityLoaded = false;
+            products.filter(p => p.mirroredInventory).forEach(p => onSizeChange(p.id));
             const statusEl = document.getElementById('cloud-status');
             if (statusEl) statusEl.style.display = 'block';
             showToast(t('cloudLoadErrorToast'), "error", 6000);
@@ -1329,35 +1333,16 @@
         if (ce.value !== eVal) ce.value = eVal;
     }
 
-    // Prevent catalog activation until the inventory hold has reached the live block store.
-    const inventoryLaunchHolds = {
-    "coat-stock-wj2": {
-        "size": "XL",
-        "startDate": "2026-12-17",
-        "endDate": "2026-12-30"
-    },
-    "מכנס-stock-mp6": {
-        "size": "XL",
-        "startDate": "2026-12-17",
-        "endDate": "2026-12-30"
-    },
-    "מכנס-stock-kp6": {
-        "size": "2XL",
-        "startDate": "2026-12-17",
-        "endDate": "2026-12-30"
-    }
-};
-    function launchHoldPending(id, size, blocks) {
-        if (!Object.prototype.hasOwnProperty.call(inventoryLaunchHolds, id)) return false;
-        const expected = inventoryLaunchHolds[id];
-        if (size !== expected.size) return true;
-        return !blocks.some(block => block && block.productId === id && block.size === size &&
-            block.startDate === expected.startDate && block.endDate === expected.endDate);
+    // Mirrored inventory follows live holds, including later edits and releases.
+    // Keep those cards unavailable until real availability has loaded.
+    function mirroredAvailabilityPending(id, size) {
+        const item = products.find(p => p.id === id && p.mirroredInventory);
+        return Boolean(item && (!mirroredAvailabilityLoaded || !item.sizes.includes(size)));
     }
 
     function getProductBlockData(id, size) {
         // No dates are needed to disable an item while its required block is not live.
-        if (launchHoldPending(id, size, blockedDatesFromServer)) return { pending: true };
+        if (mirroredAvailabilityPending(id, size)) return { pending: true };
         const sDate = document.getElementById('start-date').value;
         const eDate = document.getElementById('end-date').value;
         if (!sDate || !eDate) return null;
@@ -1501,7 +1486,7 @@
 
             const maxQ = getMaxCartQuantity(p.id, defaultSize);
             const datesChosen = Boolean(document.getElementById('start-date').value && document.getElementById('end-date').value);
-            const cartQ = blockData && Object.prototype.hasOwnProperty.call(inventoryLaunchHolds, p.id) ? 0 : (isInCart ? Math.min(maxQ, Math.max(1, Number((cartItems.find(i => i.id === p.id && i.size === defaultSize) || {}).qty) || 1)) : 1);
+            const cartQ = blockData && p.mirroredInventory ? 0 : (isInCart ? Math.min(maxQ, Math.max(1, Number((cartItems.find(i => i.id === p.id && i.size === defaultSize) || {}).qty) || 1)) : 1);
             targetGrid.innerHTML += `
                 <article class="card ${blockData ? 'size-blocked' : ''}" id="card-${key}">
                     <div class="img-container">
@@ -1556,7 +1541,7 @@
     }
 
     function getMaxCartQuantity(id, size) {
-        if (launchHoldPending(id, size, blockedDatesFromServer)) return 0;
+        if (mirroredAvailabilityPending(id, size)) return 0;
         return Math.max(0, getProductStock(id) - getBlockedUnitCount(id, size));
     }
 
@@ -2760,4 +2745,3 @@
 </script>
 </body>
     </html>
-
