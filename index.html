@@ -51,6 +51,16 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700;800&family=Rubik:wght@500;600;700;800;900&display=swap">
     <link rel="stylesheet" href="styles.css">
+<style>
+    #adminBlockConfirm {
+        width: min(28rem, calc(100% - 2rem)); margin: auto; padding: 1.25rem;
+        border: 1px solid var(--line); border-radius: var(--r-lg);
+        background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg);
+    }
+    #adminBlockConfirm::backdrop { background: rgba(6, 14, 28, .58); }
+    #admin-block-confirm-product { margin-top: .75rem; font-weight: 800; }
+    #admin-block-confirm-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+</style>
 </head>
 <body id="top">
 <a class="skip-link" href="#booking" data-i18n="skipLink">דלג לבחירת תאריכים וביגוד</a>
@@ -616,10 +626,13 @@
         </label>
         <div class="field-pair">
             <label class="field" for="admin-start"><span class="field-label" data-i18n="fromDateAdmin">מאיזה תאריך:</span><input type="date" id="admin-start"></label>
-            <label class="field" for="admin-end"><span class="field-label" data-i18n="toDate">עד תאריך:</span><input type="date" id="admin-end"></label>
+            <label class="field" for="admin-end"><span class="field-label" id="admin-end-label" data-i18n="toDate">עד תאריך:</span><input type="date" id="admin-end"></label>
         </div>
-        <button id="admin-submit-btn" data-i18n="blockThisProductBtn" onclick="submitBlock()" class="btn btn-danger btn-block">🔒 חסום מוצר זה</button>
-        <h4 class="admin-sub" data-i18n="activeBlocksTitle">רשימת חסימות פעילות בענן:</h4>
+        <label class="field" for="admin-rental-buffer">
+            <span><input type="checkbox" id="admin-rental-buffer" onchange="updateAdminBlockDateLabel()"> <span data-i18n="adminRentalBufferLabel">זה תאריך החזרה מהטיסה (להוסיף 5 ימים)</span></span>
+        </label>
+        <button id="admin-submit-btn" data-i18n="blockThisProductBtn" type="button" onclick="requestBlock()" class="btn btn-danger btn-block">🔒 חסום מוצר זה</button>
+        <h4 id="admin-blocks-heading" class="admin-sub" tabindex="-1" data-i18n="activeBlocksTitle">רשימת חסימות פעילות בענן:</h4>
         <div id="admin-blocks-list" class="admin-scroll"></div>
         <h4 class="admin-sub" data-i18n="manageReviewsTitle">⭐ ניהול ביקורות:</h4>
         <div id="admin-reviews-list" class="admin-scroll tall"></div>
@@ -639,6 +652,17 @@
         <div id="admin-orders-list" class="admin-scroll tall"></div>
     </div>
 </div>
+
+<dialog id="adminBlockConfirm" aria-labelledby="admin-block-confirm-title" aria-describedby="admin-block-confirm-product admin-block-confirm-dates admin-block-confirm-return">
+    <h3 id="admin-block-confirm-title"></h3>
+    <p id="admin-block-confirm-product"></p>
+    <p id="admin-block-confirm-dates"><span id="admin-block-confirm-dates-label"></span> <bdi id="admin-block-confirm-range" dir="ltr"></bdi></p>
+    <p id="admin-block-confirm-return" class="muted" hidden></p>
+    <div id="admin-block-confirm-actions">
+        <button type="button" class="btn btn-soft" data-i18n="cancelBlockChangeBtn" autofocus onclick="document.getElementById('adminBlockConfirm').close()">ביטול</button>
+        <button type="button" id="admin-block-confirm-submit" class="btn btn-primary" onclick="confirmBlockChange()"></button>
+    </div>
+</dialog>
 
 <script src="/skirent-wj3-image.js"></script>
 <script src="/skirent-inventory-additions.js"></script>
@@ -757,7 +781,7 @@
             invalidHeightWeightToast: 'אנא הזינו ערכי גובה ומשקל תקינים.', nameRequiredForOrderToast: 'נא להזין שם מלא להזמנה לפני התשלום',
             datesRequiredToast: 'נא לבחור תאריכי השכרה בסל או בראש העמוד', blockDatesRequiredToast: 'יש לבחור תאריכים לחסימה',
             blockEndBeforeStartToast: 'תאריך הסיום לא יכול להיות לפני תאריך ההתחלה', reviewNameRequiredToast: 'נא להזין שם.',
-            adminPasswordRequiredText: 'נא להזין סיסמה.', confirmReleaseBlockText: 'האם לשחרר חסימה זו ולהחזיר את המוצר למלאי לכולם?', adminManageTitle: '🛠️ פאנל ניהול', chooseProductToBlock: 'בחר מוצר לחסימה:', chooseSizeLabel: 'בחר מידה:', fromDateAdmin: 'מאיזה תאריך:',
+            adminPasswordRequiredText: 'נא להזין סיסמה.', confirmReleaseBlockText: 'לשחרר את החסימה הזו?', confirmCreateBlockText: 'לחסום את הפריט במידה ובתאריכים האלה?', confirmCreateBlockBtn: 'אישור חסימה', adminRentalBufferLabel: 'זה תאריך החזרה מהטיסה (להוסיף 5 ימים)', adminRentalReturnLabel: 'תאריך החזרה מהטיסה:', adminRentalBufferNote: 'תאריך חזרה: {date}. החסימה כוללת 5 ימים נוספים.', confirmReleaseBlockBtn: 'אישור שחרור', cancelBlockChangeBtn: 'ביטול', staleBlockText: 'החסימה השתנתה או כבר שוחררה. יש לבדוק את הרשימה לפני שמנסים שוב.', adminManageTitle: '🛠️ פאנל ניהול', chooseProductToBlock: 'בחר מוצר לחסימה:', chooseSizeLabel: 'בחר מידה:', fromDateAdmin: 'מאיזה תאריך:',
             reviewStarsRequiredToast: 'נא לבחור דירוג בכוכבים.', reviewThanksToast: 'תודה על הביקורת!',
             reviewSendErrorToast: 'תקלה בשליחת הביקורת. נסה שוב.', networkErrorToast: 'שגיאת רשת. נסה שוב.',
             reviewDeletedToast: 'הביקורת נמחקה.', reviewRestoredToast: 'הביקורת שוחזרה.',
@@ -770,7 +794,7 @@
             emptyItemsText: 'אין פרטי פריטים', wrongPasswordInlineText: 'סיסמה שגויה, נסה שוב.', checkingText: 'בודק...',
             savingText: 'שומר...', sendingText: 'שולח...', blockThisProductBtn: '🔒 חסום מוצר זה',
             activeBlocksTitle: 'רשימת חסימות פעילות בענן:', manageReviewsTitle: '⭐ ניהול ביקורות:',
-            noBlocksYetText: 'אין מוצרים חסומים כרגע.', releaseBtn: 'שחרר', datesLabel: 'תאריכים:',
+            noBlocksYetText: 'אין חסימות פעילות או עתידיות.', releaseBtn: 'שחרר', datesLabel: 'תאריכים:',
             noReviewsAdminYetText: 'עדיין אין ביקורות.', deletedTagText: '(נמחקה)', restoreBtn: 'שחזר', deleteBtn: 'מחק',
             wizardBlockText: (name, size) => `❌ תפוס! ${name} (${size}) חסום בתאריכים אלו`,
             postPaymentTitle: 'שלב אחרון לסיום! 🎉',
@@ -886,7 +910,7 @@
             invalidHeightWeightToast: 'Please enter valid height and weight values.', nameRequiredForOrderToast: 'Please enter your full name before paying',
             datesRequiredToast: 'Please select rental dates in the cart or at the top of the page', blockDatesRequiredToast: 'Please select dates to block',
             blockEndBeforeStartToast: 'End date cannot be before start date', reviewNameRequiredToast: 'Please enter your name.',
-            adminPasswordRequiredText: 'Please enter a password.', confirmReleaseBlockText: 'Release this block and make the product available to everyone again?', adminManageTitle: '🛠️ Admin Panel', chooseProductToBlock: 'Choose a product to block:', chooseSizeLabel: 'Choose a size:', fromDateAdmin: 'From date:',
+            adminPasswordRequiredText: 'Please enter a password.', confirmReleaseBlockText: 'Release this block?', confirmCreateBlockText: 'Block this item in this size for these dates?', confirmCreateBlockBtn: 'Confirm block', adminRentalBufferLabel: 'This is the flight return date (add 5 days)', adminRentalReturnLabel: 'Flight return date:', adminRentalBufferNote: 'Return: {date}. The block includes 5 extra days.', confirmReleaseBlockBtn: 'Confirm release', cancelBlockChangeBtn: 'Cancel', staleBlockText: 'The block changed or was already released. Check the updated list before trying again.', adminManageTitle: '🛠️ Admin Panel', chooseProductToBlock: 'Choose a product to block:', chooseSizeLabel: 'Choose a size:', fromDateAdmin: 'From date:',
             reviewStarsRequiredToast: 'Please select a star rating.', reviewThanksToast: 'Thanks for your review!',
             reviewSendErrorToast: 'There was a problem sending your review. Please try again.', networkErrorToast: 'Network error. Please try again.',
             reviewDeletedToast: 'The review was deleted.', reviewRestoredToast: 'The review was restored.',
@@ -899,7 +923,7 @@
             emptyItemsText: 'No item details', wrongPasswordInlineText: 'Incorrect password, please try again.', checkingText: 'Checking...',
             savingText: 'Saving...', sendingText: 'Sending...', blockThisProductBtn: '🔒 Block This Product',
             activeBlocksTitle: 'Currently active blocks in the cloud:', manageReviewsTitle: '⭐ Manage Reviews:',
-            noBlocksYetText: 'No products are currently blocked.', releaseBtn: 'Release', datesLabel: 'Dates:',
+            noBlocksYetText: 'No active or upcoming blocks.', releaseBtn: 'Release', datesLabel: 'Dates:',
             noReviewsAdminYetText: 'No reviews yet.', deletedTagText: '(deleted)', restoreBtn: 'Restore', deleteBtn: 'Delete',
             wizardBlockText: (name, size) => `❌ Unavailable! ${name} (${size}) is blocked for these dates`,
             postPaymentTitle: 'Final step! 🎉',
@@ -1246,35 +1270,32 @@
     }
 
     async function saveBlockedDatesToCloud(newBlocksArray) {
-        const submitBtn = document.getElementById('admin-submit-btn');
-        if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = t("savingText"); }
-        try {
-            const res = await fetch(API_BASE, {
-                method: 'PUT',
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-Admin-Password": adminPassword || ""
-                },
-                body: JSON.stringify({ action: 'save_blocks', blocks: newBlocksArray })
-            });
-            if(res.ok) {
-                blockedDatesFromServer = newBlocksArray;
-                render();
-                updateUI();
-                renderAdminList();
-                showToast(t('actionSuccessToast'), "success");
-            } else if (res.status === 401) {
-                isAdminAuthenticated = false;
-                adminPassword = "";
-                showToast(t('adminWrongPasswordToast'), "error");
-            } else {
-                showToast(t('serverUpdateErrorToast'), "error");
-            }
-        } catch (e) {
-            showToast(t('networkSaveErrorToast'), "error");
-        } finally {
-            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = t("blockThisProductBtn"); }
+        const res = await fetch(API_BASE, {
+            method: 'PUT',
+            headers: {
+                "Content-Type": "application/json",
+                "X-Admin-Password": adminPassword
+            },
+            body: JSON.stringify({ action: 'save_blocks', blocks: newBlocksArray })
+        });
+        if (res.status === 401) {
+            isAdminAuthenticated = false;
+            adminPassword = "";
+            closePopups();
+            openAdminModal();
+            showToast(t('adminWrongPasswordToast'), "error");
+            return false;
         }
+        if (!res.ok || (await res.json()).ok !== true) {
+            showToast(t('serverUpdateErrorToast'), "error");
+            return false;
+        }
+        blockedDatesFromServer = newBlocksArray;
+        render();
+        updateUI();
+        renderAdminList();
+        showToast(t('actionSuccessToast'), "success");
+        return true;
     }
 
     loadBlockedDates();
@@ -2138,7 +2159,7 @@
     }
 
     function showModal(id) { document.getElementById('overlay').style.display='block'; document.getElementById(id).style.display='block'; }
-    function closePopups() { document.querySelectorAll('.modal, .overlay').forEach(m => m.style.display='none'); cancelPostPaymentView(); }
+    function closePopups() { clearTimeout(adminBlockRolloverTimer); document.querySelectorAll('.modal, .overlay').forEach(m => m.style.display='none'); cancelPostPaymentView(); }
     function closePaymentInstructionsModal() {
         document.getElementById('paymentInstructionsModal').style.display = 'none';
         const container = document.getElementById('post-payment-container');
@@ -2149,6 +2170,8 @@
 
     let isAdminAuthenticated = false;
     let adminPassword = "";
+    let pendingBlockChange = null;
+    let blockChangeInProgress = false;
 
     function openAdminModal() {
         if (isAdminAuthenticated) {
@@ -2198,6 +2221,13 @@
         }
     }
 
+    function updateAdminBlockDateLabel() {
+        const key = document.getElementById('admin-rental-buffer').checked ? 'adminRentalReturnLabel' : 'toDate';
+        const label = document.getElementById('admin-end-label');
+        label.dataset.i18n = key;
+        label.textContent = t(key);
+    }
+
     function populateAndShowAdminPanel() {
         
         const pSelect = document.getElementById('admin-prod-select');
@@ -2209,66 +2239,178 @@
         };
         pSelect.onchange();
 
+        renderAdminList();
         renderAdminReviews();
         renderAdminOrders();
         showModal('adminModal');
+        scheduleAdminBlockRollover();
     }
 
-    async function submitBlock() {
+    function blockDisplayName(block) {
+        const prod = products.find(p => p.id === block.productId);
+        return prod ? translateProductName(prod) : block.productName;
+    }
+
+    function showBlockConfirmation(action, block) {
+        const dialog = document.getElementById('adminBlockConfirm');
+        if (!isAdminAuthenticated || blockChangeInProgress || dialog.open) return;
+        pendingBlockChange = { action, block: { ...block } };
+        const adding = action === 'add';
+        document.getElementById('admin-block-confirm-title').textContent = t(adding ? 'confirmCreateBlockText' : 'confirmReleaseBlockText');
+        document.getElementById('admin-block-confirm-product').textContent = `${blockDisplayName(block)} (${block.size})`;
+        document.getElementById('admin-block-confirm-dates-label').textContent = t('datesLabel');
+        document.getElementById('admin-block-confirm-range').textContent = `${block.startDate} – ${block.endDate}`;
+        const returnNote = document.getElementById('admin-block-confirm-return');
+        returnNote.hidden = !block.rentalReturnDate;
+        returnNote.textContent = block.rentalReturnDate ? t('adminRentalBufferNote').replace('{date}', block.rentalReturnDate) : '';
+        document.getElementById('admin-block-confirm-submit').textContent = t(adding ? 'confirmCreateBlockBtn' : 'confirmReleaseBlockBtn');
+        dialog.showModal();
+    }
+
+    document.getElementById('adminBlockConfirm').addEventListener('close', event => {
+        if (!event.currentTarget.open) pendingBlockChange = null;
+    });
+
+    function requestBlock() {
         const pId = document.getElementById('admin-prod-select').value;
         const size = document.getElementById('admin-size-select').value;
         const start = document.getElementById('admin-start').value;
         const end = document.getElementById('admin-end').value;
-        const prodName = products.find(p => p.id === pId).name;
-
-        if (!start || !end) { showToast(t('blockDatesRequiredToast'), "error"); return; }
+        const prod = products.find(p => p.id === pId);
+        if (!prod || !(prod.sizes || sizes[prod.cat]).includes(size)) return;
+        if (!start || !end || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) { showToast(t('blockDatesRequiredToast'), "error"); return; }
         if (end < start) { showToast(t('blockEndBeforeStartToast'), "error"); return; }
-
-        // רענון נתונים טרי מהענן לפני שמירה, כדי להקטין סיכוי להתנגשות עם עדכון של מנהל אחר
-        try {
-            const freshRes = await fetch(API_BASE);
-            if (freshRes.ok) {
-                const freshData = await freshRes.json();
-                blockedDatesFromServer = freshData.blocks || [];
-            }
-        } catch (e) { /* אם הרענון נכשל, נמשיך עם הנתונים הקיימים */ }
-
-        const id = Date.now();
-        const updatedBlocks = [...blockedDatesFromServer, { id, productId: pId, productName: prodName, size, startDate: start, endDate: end }];
-        
-        await saveBlockedDatesToCloud(updatedBlocks);
-        document.getElementById('admin-start').value = "";
-        document.getElementById('admin-end').value = "";
+        const block = { productId: pId, productName: prod.name, size, startDate: start, endDate: end };
+        if (document.getElementById('admin-rental-buffer').checked) {
+            // Date-only math: the customer remains covered through calendar day five, including DST changes.
+            const through = new Date(`${end}T00:00:00Z`);
+            through.setUTCDate(through.getUTCDate() + 5);
+            block.rentalReturnDate = end;
+            block.endDate = through.toISOString().split('T')[0];
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(block.endDate)) { showToast(t('blockDatesRequiredToast'), 'error'); return; }
+        }
+        showBlockConfirmation('add', block);
     }
 
-    function removeBlock(id) {
-        if (confirm(t('confirmReleaseBlockText'))) {
-            const updatedBlocks = blockedDatesFromServer.filter(b => b.id !== id);
-            saveBlockedDatesToCloud(updatedBlocks);
+    function setBlockControlsDisabled(disabled) {
+        document.querySelectorAll('#admin-submit-btn, #admin-blocks-list button').forEach(button => {
+            button.disabled = disabled;
+        });
+    }
+
+    async function confirmBlockChange() {
+        const dialog = document.getElementById('adminBlockConfirm');
+        if (!dialog.open || !pendingBlockChange || !isAdminAuthenticated || blockChangeInProgress) return;
+        const { action, block } = pendingBlockChange;
+        pendingBlockChange = null;
+        blockChangeInProgress = true;
+        dialog.close();
+        setBlockControlsDisabled(true);
+        try {
+            // The existing endpoint replaces the array, so never write a stale local copy.
+            const freshRes = await fetch(API_BASE, { cache: 'no-store' });
+            if (!freshRes.ok) throw new Error('Unable to refresh holds');
+            const { blocks: fresh } = await freshRes.json();
+            if (!Array.isArray(fresh)) throw new Error('Invalid holds response');
+            let updated;
+            if (action === 'add') {
+                let id = Date.now();
+                while (fresh.some(item => String(item.id) === String(id))) id++;
+                updated = [...fresh, { id, ...block }];
+            } else {
+                const matches = fresh.filter(item => String(item.id) === String(block.id));
+                const fields = ['productId', 'productName', 'size', 'startDate', 'endDate', 'rentalReturnDate'];
+                if (matches.length !== 1 || fields.some(field => matches[0][field] !== block[field])) {
+                    blockedDatesFromServer = fresh;
+                    renderAdminList();
+                    showToast(t('staleBlockText'), 'error');
+                    return;
+                }
+                updated = fresh.filter(item => item !== matches[0]);
+            }
+            if (await saveBlockedDatesToCloud(updated)) {
+                if (action === 'add') {
+                    const startInput = document.getElementById('admin-start');
+                    const endInput = document.getElementById('admin-end');
+                    if (startInput.value === block.startDate && endInput.value === (block.rentalReturnDate || block.endDate)) {
+                        startInput.value = '';
+                        endInput.value = '';
+                    }
+                } else if (document.getElementById('adminModal').style.display === 'block') {
+                    document.getElementById('admin-blocks-heading').focus();
+                }
+            }
+        } catch (e) {
+            showToast(t('networkSaveErrorToast'), 'error');
+        } finally {
+            blockChangeInProgress = false;
+            setBlockControlsDisabled(false);
         }
+    }
+
+    const adminBlockDateFormatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit'
+    });
+    let adminBlockRolloverTimer;
+    let adminBlockListDay;
+
+    function adminBlockToday() {
+        const parts = Object.fromEntries(adminBlockDateFormatter.formatToParts(new Date()).map(({ type, value }) => [type, value]));
+        return `${parts.year}-${parts.month}-${parts.day}`;
+    }
+
+    function scheduleAdminBlockRollover() {
+        clearTimeout(adminBlockRolloverTimer);
+        if (document.getElementById('adminModal').style.display !== 'block') return;
+        if (adminBlockListDay !== adminBlockToday()) renderAdminList();
+        // Recheck at the next minute boundary; Jerusalem local midnight falls on a minute boundary.
+        adminBlockRolloverTimer = setTimeout(scheduleAdminBlockRollover, 60005 - Date.now() % 60000);
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') scheduleAdminBlockRollover();
+    });
+
+    function hasBlockExpired(block, today) {
+        if (typeof block.endDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(block.endDate)) return false;
+        const end = new Date(`${block.endDate}T00:00:00Z`);
+        if (!Number.isFinite(end.getTime()) || end.toISOString().slice(0, 10) !== block.endDate) return false;
+        // endDate is the effective last blocked day, including any rental buffer already stored.
+        // Hide it the following day without adding the buffer again or deleting history.
+        return block.endDate < today;
     }
 
     function renderAdminList() {
         const list = document.getElementById('admin-blocks-list');
         if (!list) return;
-        list.innerHTML = "";
-        
-        if(blockedDatesFromServer.length === 0) {
-            list.innerHTML = `<p style='color:#666;'>${t('noBlocksYetText')}</p>`;
+        list.replaceChildren();
+        adminBlockListDay = adminBlockToday();
+        const activeBlocks = blockedDatesFromServer.filter(block => !hasBlockExpired(block, adminBlockListDay));
+        if (activeBlocks.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'muted';
+            empty.textContent = t('noBlocksYetText');
+            list.append(empty);
             return;
         }
-
-        blockedDatesFromServer.forEach(b => {
-            const prod = products.find(p => p.id === b.productId);
-            const displayName = prod ? translateProductName(prod) : b.productName;
-            list.innerHTML += `
-                <div class="admin-block-item">
-                    <div>
-                        <b>${displayName} (${b.size})</b><br>
-                        ${t('datesLabel')} ${b.startDate} - ${b.endDate}
-                    </div>
-                    <button class="a-btn delete" onclick="removeBlock(${b.id})">${t('releaseBtn')}</button>
-                </div>`;
+        activeBlocks.forEach(block => {
+            const item = document.createElement('div');
+            item.className = 'admin-block-item';
+            const detail = document.createElement('div');
+            const name = document.createElement('b');
+            name.textContent = `${blockDisplayName(block)} (${block.size})`;
+            const range = document.createElement('bdi');
+            range.dir = 'ltr';
+            range.textContent = `${block.startDate} – ${block.endDate}`;
+            detail.append(name, document.createElement('br'), `${t('datesLabel')} `, range);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'a-btn delete';
+            button.textContent = t('releaseBtn');
+            button.setAttribute('aria-label', `${t('releaseBtn')} ${name.textContent}, ${range.textContent}`);
+            button.disabled = blockChangeInProgress;
+            button.addEventListener('click', () => showBlockConfirmation('release', block));
+            item.append(detail, button);
+            list.append(item);
         });
     }
 
@@ -2717,7 +2859,7 @@
 
     // נגישות: Escape סוגר חלונות קופצים, Enter/רווח מפעיל קישורי ניווט
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { closePopups(); closeLightbox(); }
+        if (e.key === 'Escape' && !document.getElementById('adminBlockConfirm').open) { closePopups(); closeLightbox(); }
     });
     document.querySelectorAll('.nav-link[onclick]').forEach(a => {
         a.setAttribute('role', 'button');
