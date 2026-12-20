@@ -977,3 +977,13 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--g
 /* תאריכי השכרה בתוך הסל */
 .cart-date-fields .field input { min-width: 0; width: 100%; box-sizing: border-box; }
 
+
+/* Owner's order alert setup */
+.admin-order-push { padding: 12px; margin-bottom: 14px; border: 1px solid #e2e8f0; border-radius: 12px; }
+.admin-order-push h4 { margin-top: 0; }
+.admin-order-push-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-order-push-actions button { min-height: 44px; }
+.admin-order-push[hidden], .admin-order-push-actions button[hidden] { display: none; }
+.admin-order-push-actions .a-btn { min-height: 44px; padding: 8px 13px; border: 1px solid #cdd8e6; color: #0d1b30; background: #f5f7fa; }
+.admin-order-push-actions #admin-order-push-enable, .admin-order-push-actions #admin-order-push-test { color: white; background: #0d1b30; border-color: #0d1b30; }
+.admin-order-push-actions .a-btn:focus-visible { outline: 2px solid #466887; outline-offset: 2px; }
