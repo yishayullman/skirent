@@ -725,6 +725,7 @@
             filterAllCat: 'כל הקטגוריות', filterCoat: '🧥 מעילים', filterPants: '👖 מכנסיים',
             filterHelmet: '🪖 קסדות', filterGloves: '🧤 כפפות', filterGoggles: '🥽 גוגלס',
             sizeLabel: 'מידה:', sizeGuideLink: 'מידות?', perWeek: 'לשבוע',
+            stockSizeUnverified: 'אין מידה מאומתת במלאי', wizardStockMissing: 'אין מלאי מאומת לכל פריטי החבילה',
             addToCart: 'הוסף לסל', inCartLabel: '✓ נוסף לסל', sizeTaken: (s) => `מידה ${s} תפוסה בתאריכים אלו`,
             faqSuitQ: 'כמה עולה להשכיר חליפת סקי?',
             faqSuitA: 'חבילת מעיל ומכנס עולה 200 ש"ח לשבוע. חבילת קומפלט עולה 300 ש"ח לשבוע וכוללת מעיל, מכנס, קסדה, כפפות אטומות וגוגלס. בחירת פריטים ומידות כפופה לזמינות בתאריכי החופשה.',
@@ -857,6 +858,7 @@
             filterAllCat: 'All Categories', filterCoat: '🧥 Jackets', filterPants: '👖 Pants',
             filterHelmet: '🪖 Helmets', filterGloves: '🧤 Gloves', filterGoggles: '🥽 Goggles',
             sizeLabel: 'Size:', sizeGuideLink: 'Sizes?', perWeek: '/week',
+            stockSizeUnverified: 'No verified size in stock', wizardStockMissing: 'Verified stock is missing for part of this bundle',
             addToCart: 'Add to Cart', inCartLabel: '✓ Added to cart', sizeTaken: (s) => `Size ${s} unavailable`,
             faqSuitQ: 'How much does it cost to rent ski clothing?',
             faqSuitA: 'A jacket and pants bundle costs NIS 200 per week. The complete bundle costs NIS 300 per week and includes a jacket, pants, helmet, sealed gloves and goggles. Items and sizes are subject to availability for your travel dates.',
@@ -1200,6 +1202,31 @@
         'קסדה-ילדים-2': 1
     };
 
+    // Customer choices: a legacy listing without a verified match has no selectable size.
+    // Stock-backed listings carry their verified sizes on the product. Keep the admin catalog and prior order rows intact.
+    const verifiedLegacySizes = {
+        'coat-men-1': ['L'],           // physical men's jacket 4 (blue/gray)
+        'coat-women-1': ['M'],        // physical women's jacket 1 (white)
+        'coat-kids-1': ['XL'],        // held under this same product/size
+        'מכנס-ילדים-1': ['XL'],      // physical kids' pants 1, same tracked hold ID
+        'קסדה-מבוגרים-1': ['M', 'L'], // gray adult helmets: two in each size
+        'גוגלס-גברים-1': ['OS'],     // physical goggles 3/5
+        'גוגלס-גברים-3': ['OS'],     // physical goggles 4/6
+        'גוגלס-נשים-1': ['OS'],      // physical goggles 8
+        'גוגלס-נשים-2': ['OS']       // physical goggles 2/7
+    };
+    function customerSizes(p) {
+        if (!p || p.set) return [];
+        return verifiedLegacySizes[p.id] || p.sizes || [];
+    }
+    function isStockedSize(id, size) {
+        return customerSizes(products.find(p => p.id === id)).includes(size);
+    }
+    function wizardProducts(cat, gender) {
+        return products.filter(p => !p.set && p.cat === cat && customerSizes(p).length &&
+            (p.gender === gender || (p.gender === 'מבוגרים' && gender !== 'ילדים')));
+    }
+
     let cartItems = JSON.parse(localStorage.getItem('skiCartItems')) || [];
     let cartBundles = JSON.parse(localStorage.getItem('skiCartBundles')) || [];
 
@@ -1363,6 +1390,7 @@
     }
 
     function getProductBlockData(id, size) {
+        if (!isStockedSize(id, size)) return { unstocked: true };
         // No dates are needed to disable an item while its required block is not live.
         if (mirroredAvailabilityPending(id, size)) return { pending: true };
         const sDate = document.getElementById('start-date').value;
@@ -1428,7 +1456,7 @@
 
         if (blockData) {
             if (cardEl) cardEl.classList.add('size-blocked');
-            btnEl.innerText = t('sizeTaken', selectedSize);
+            btnEl.innerText = blockData.unstocked ? t('stockSizeUnverified') : t('sizeTaken', selectedSize);
             btnEl.className = "btn-select disabled-btn";
             btnEl.disabled = true;
         } else {
@@ -1483,7 +1511,7 @@
         entries.forEach(({ p, key, cat }) => {
             // בוחרים כברירת מחדל את המידה הראשונה שפנויה בתאריכים שנבחרו;
             // אם כולן תפוסות, נופלים חזרה למידה הראשונה ומציגים שהיא תפוסה
-            const prodSizes = p.sizes || sizes[p.cat];
+            const prodSizes = customerSizes(p);
             const availableSize = prodSizes.find(s => !isProductBlocked(p.id, s));
             const keptSize = chosenSizes[key];
             const defaultSize = (keptSize && prodSizes.includes(keptSize)) ? keptSize : (availableSize || prodSizes[0]);
@@ -1508,7 +1536,7 @@
 
             const maxQ = getMaxCartQuantity(p.id, defaultSize);
             const datesChosen = Boolean(document.getElementById('start-date').value && document.getElementById('end-date').value);
-            const cartQ = blockData && p.mirroredInventory ? 0 : (isInCart ? Math.min(maxQ, Math.max(1, Number((cartItems.find(i => i.id === p.id && i.size === defaultSize) || {}).qty) || 1)) : 1);
+            const cartQ = !maxQ || (blockData && p.mirroredInventory) ? 0 : (isInCart ? Math.min(maxQ, Math.max(1, Number((cartItems.find(i => i.id === p.id && i.size === defaultSize) || {}).qty) || 1)) : 1);
             targetGrid.innerHTML += `
                 <article class="card ${blockData ? 'size-blocked' : ''}" id="card-${key}">
                     <div class="img-container">
@@ -1522,7 +1550,7 @@
                         </div>
                         <div class="card-row">
                             <span class="card-label">${t('sizeLabel')}</span>
-                            <select id="size-${key}" class="card-select" onchange="onSizeChange('${key}')">
+                            <select id="size-${key}" class="card-select" ${!prodSizes.length ? 'disabled' : ''} onchange="onSizeChange('${key}')">
                                 ${prodSizes.map(s => `<option value="${s}" ${s === defaultSize ? 'selected' : ''}>${s}</option>`).join('')}
                             </select>
                             <span class="size-link" onclick="showSizeGuide('${p.gender}')">${t('sizeGuideLink')}</span>
@@ -1538,7 +1566,7 @@
                             <span id="qty-stock-${key}" class="qty-stock">${t('ofLabel', maxQ)}</span>
                         </div>
                         <button id="btn-${key}" ${blockData ? 'disabled' : ''} class="btn-select ${blockData ? 'disabled-btn' : (isInCart ? 'in-cart' : '')}" onclick="toggleCartItem('${key}')">
-                            ${blockData ? t('sizeTaken', defaultSize) : (isInCart ? t('inCartLabel') : t('addToCart'))}
+                            ${blockData ? (blockData.unstocked ? t('stockSizeUnverified') : t('sizeTaken', defaultSize)) : (isInCart ? t('inCartLabel') : t('addToCart'))}
                         </button>
                         ${datesChosen && !blockData && maxQ === 1 ? `<div class="stock-hint">${t('lastUnitText')}</div>` : ''}
                     </div>
@@ -1546,7 +1574,8 @@
         });
     }
 
-    function getProductStock(id) {
+    function getProductStock(id, size) {
+        if (id === 'קסדה-מבוגרים-1') return size === 'M' || size === 'L' ? 2 : 0;
         return productStock[id] || 1;
     }
 
@@ -1563,8 +1592,8 @@
     }
 
     function getMaxCartQuantity(id, size) {
-        if (mirroredAvailabilityPending(id, size)) return 0;
-        return Math.max(0, getProductStock(id) - getBlockedUnitCount(id, size));
+        if (!isStockedSize(id, size) || mirroredAvailabilityPending(id, size)) return 0;
+        return Math.max(0, getProductStock(id, size) - getBlockedUnitCount(id, size));
     }
 
     function getProductCardQuantity(key) {
@@ -1693,10 +1722,10 @@
                 <div class="wiz-item-title"><span class="cat-ic">${catIcons[c]}</span>${catNames[currentLang][c] || c}</div>
                 <div class="wiz-selects">
                     <select id="wb-${c}" class="wiz-prod" onchange="updateWizardSizes('${c}'); checkWizardSelectionValidity()">
-                        ${products.filter(p => !p.set && p.cat === c && (p.gender === g || (p.gender === 'מבוגרים' && g !== 'ילדים'))).map(p => `<option value="${p.id}">${translateProductName(p)}</option>`).join('')}
+                        ${wizardProducts(c, g).map(p => `<option value="${p.id}">${translateProductName(p)}</option>`).join('') || `<option value="">${t('stockSizeUnverified')}</option>`}
                     </select>
                     <select id="wbs-${c}" class="wiz-size" onchange="checkWizardSelectionValidity()">
-                        ${((products.find(p => !p.set && p.cat === c && (p.gender === g || (p.gender === 'מבוגרים' && g !== 'ילדים'))) || {}).sizes || sizes[c]).map(s => `<option value="${s}">${s}</option>`).join('')}
+                        ${customerSizes(wizardProducts(c, g)[0]).map(s => `<option value="${s}">${s}</option>`).join('')}
                     </select>
                 </div>
             </div>
@@ -1711,7 +1740,7 @@
         const sizeSel = document.getElementById(`wbs-${c}`);
         if (!sel || !sizeSel) return;
         const prod = products.find(p => p.id === sel.value);
-        const list = (prod && prod.sizes) || sizes[c];
+        const list = customerSizes(prod);
         sizeSel.innerHTML = list.map(s => `<option value="${s}">${s}</option>`).join('');
     }
 
@@ -1720,6 +1749,13 @@
         if(!submitBtn) return;
 
         const activeCats = bundleTypes[selectedBundleType].cats;
+        const missingStock = activeCats.some(c => !isStockedSize(document.getElementById(`wb-${c}`)?.value, document.getElementById(`wbs-${c}`)?.value));
+        if (missingStock) {
+            submitBtn.innerText = t('wizardStockMissing');
+            submitBtn.className = 'btn-select disabled-btn';
+            submitBtn.disabled = true;
+            return;
+        }
         let blockedItemInfo = null;
 
         for(let i = 0; i < activeCats.length; i++) {
@@ -1757,7 +1793,16 @@
 
     function saveBundleToCart() {
         const activeCats = bundleTypes[selectedBundleType].cats;
-        const bundle = { typeId: selectedBundleType, gender: document.getElementById('bundle-gen').value, items: [] };
+        const g = document.getElementById('bundle-gen').value;
+        if (activeCats.some(c => {
+            const id = document.getElementById(`wb-${c}`)?.value;
+            const size = document.getElementById(`wbs-${c}`)?.value;
+            return !wizardProducts(c, g).some(p => p.id === id && customerSizes(p).includes(size));
+        })) {
+            showToast(t('wizardStockMissing'), 'error');
+            return;
+        }
+        const bundle = { typeId: selectedBundleType, gender: g, items: [] };
         let anyBlocked = false;
         
         activeCats.forEach(c => {
@@ -1980,6 +2025,15 @@
 
         if(!nameInput.value.trim()) { showToast(t('nameRequiredForOrderToast'), "error"); return; }
         if(!sInput.value || !eInput.value) { showToast(t('datesRequiredToast'), "error"); return; }
+
+        const currentCartCount = cartItems.length + cartBundles.length;
+        checkCartValidity();
+        const validCartCount = cartItems.length + cartBundles.length;
+        if (!validCartCount || validCartCount !== currentCartCount) {
+            updateUI();
+            showToast(t('bundleItemBlockedToast'), 'error');
+            return;
+        }
 
         const btnBit = document.getElementById('pay-btn-bit');
         const btnPaybox = document.getElementById('pay-btn-paybox');
