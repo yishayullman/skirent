@@ -17,6 +17,9 @@
 //   PUT  { action: 'set_status', orderId, status } - דורש סיסמת מנהל. status: pending/paid/cancelled
 
 import trackedUnits from '../unit-availability.js';
+import { createOrderPush } from '../server/order-push.mjs';
+
+const orderPush = createOrderPush();
 
 // מחירון צד-שרת. זהה למחירים ב-index.html. אם משנים מחירים באתר - לעדכן גם כאן.
 const CAT_PRICES = { 'מעיל': 150, 'מכנס': 120, 'קסדה': 50, 'כפפות': 30, 'גוגלס': 40 };
@@ -197,7 +200,8 @@ async function writeOrders(BIN_ID, API_KEY, orders) {
   }
 }
 
-export default async function handler(req, res) {
+export function createOrdersHandler(afterSavedOrder = orderPush.afterSavedOrder) {
+return async function handler(req, res) {
   const BIN_ID = process.env.JSONBIN_ORDERS_ID;
   const API_KEY = process.env.JSONBIN_ORDERS_KEY || process.env.JSONBIN_KEY;
   const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -342,6 +346,8 @@ export default async function handler(req, res) {
       orders.push(order);
       await writeOrders(BIN_ID, API_KEY, orders);
 
+      try { afterSavedOrder(order.id); } catch { console.warn('skirent_order_push_hook_failed'); }
+
       return res.status(200).json({ ok: true, orderId: order.id, total, weeks });
     }
 
@@ -384,3 +390,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'שגיאת שרת', details: String(e) });
   }
 }
+
+}
+
+export default createOrdersHandler();
