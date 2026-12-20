@@ -16,6 +16,8 @@
 //   GET                                            - דורש סיסמת מנהל. מחזיר את כל ההזמנות.
 //   PUT  { action: 'set_status', orderId, status } - דורש סיסמת מנהל. status: pending/paid/cancelled
 
+import trackedUnits from '../unit-availability.js';
+
 // מחירון צד-שרת. זהה למחירים ב-index.html. אם משנים מחירים באתר - לעדכן גם כאן.
 const CAT_PRICES = { 'מעיל': 150, 'מכנס': 120, 'קסדה': 50, 'כפפות': 30, 'גוגלס': 40 };
 const BUNDLE_PRICES = { duo: 200, full: 300 };
@@ -116,6 +118,11 @@ function findUnavailable(blocks, itemSnapshots, bundleSnapshots, startDate, endD
   bundleSnapshots.forEach(b => b.items.forEach(bi => add(bi.id, bi.size, 1)));
   const taken = [];
   for (const n of needed.values()) {
+    if (trackedUnits.isTracked(n.id)) {
+      const available = trackedUnits.availableCount(blocks, n.id, n.size, startDate, endDate);
+      if (n.qty > available) taken.push({ id: n.id, size: n.size, reason: available === 0 ? 'blocked' : 'quantity' });
+      continue;
+    }
     if (isWrongMirroredSize(n.id, n.size) || isBlocked(blocks, n.id, n.size, startDate, endDate)) taken.push({ id: n.id, size: n.size, reason: 'blocked' });
     else if (n.qty > (PRODUCT_STOCK[n.id] || 1)) taken.push({ id: n.id, size: n.size, reason: 'quantity' });
   }

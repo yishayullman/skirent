@@ -623,6 +623,10 @@
             <span class="field-label" data-i18n="chooseSizeLabel">בחר מידה:</span>
             <select id="admin-size-select"></select>
         </label>
+        <label class="field" id="admin-unit-field" for="admin-unit-select" hidden style="display:none">
+            <span id="admin-unit-label" class="field-label"></span>
+            <select id="admin-unit-select"></select>
+        </label>
         <div class="field-pair">
             <label class="field" for="admin-start"><span class="field-label" data-i18n="fromDateAdmin">מאיזה תאריך:</span><input type="date" id="admin-start"></label>
             <label class="field" for="admin-end"><span class="field-label" id="admin-end-label" data-i18n="toDate">עד תאריך:</span><input type="date" id="admin-end"></label>
@@ -666,6 +670,7 @@
 <script src="/skirent-wj3-image.js"></script>
 <script src="/skirent-inventory-additions.js"></script>
 <script src="/skirent-inventory-kids.js"></script>
+<script src="/unit-availability.js"></script>
 <script>
     let currentImageIndex = {};
 
@@ -1273,7 +1278,7 @@
             console.log("שגיאה בטעינת נתונים מהענן", e);
             cloudLoadFailed = true;
             mirroredAvailabilityLoaded = false;
-            products.filter(p => p.mirroredInventory).forEach(p => onSizeChange(p.id));
+            products.filter(p => p.mirroredInventory || SkirentUnits.isTracked(p.id)).forEach(p => onSizeChange(p.id));
             const statusEl = document.getElementById('cloud-status');
             if (statusEl) statusEl.style.display = 'block';
             showToast(t('cloudLoadErrorToast'), "error", 6000);
@@ -1377,6 +1382,10 @@
     }
 
     function getProductBlockData(id, size) {
+        if (SkirentUnits.isTracked(id)) {
+            if (!mirroredAvailabilityLoaded) return { pending: true };
+            return getTrackedMax(id, size) === 0 ? { unitBlock: true } : null;
+        }
         if (sizeWasCorrected(id, size)) return { correctedSize: true };
         // No dates are needed to disable an item while its required block is not live.
         if (mirroredAvailabilityPending(id, size)) return { pending: true };
@@ -1401,6 +1410,9 @@
         const before = cartItems.length + cartBundles.length;
         cartItems = cartItems.filter(item => !isProductBlocked(item.id, item.size));
         cartBundles = cartBundles.filter(b => !b.items.some(it => isProductBlocked(it.id, it.size)));
+        const requestedMore = cartItems.some(item => SkirentUnits.isTracked(item.id) && item.qty > getTrackedMax(item.id, item.size));
+        for (const item of cartItems) if (SkirentUnits.isTracked(item.id)) item.qty = Math.min(item.qty, getTrackedMax(item.id, item.size));
+        if (requestedMore) showToast(currentLang === 'he' ? 'כמות הגוגלס בסל עודכנה לפי המלאי לתאריכים שבחרת.' : 'Goggles in your cart were adjusted to the stock for your dates.', 'error');
         if (cartItems.length + cartBundles.length < before) showToast(t('bundleItemBlockedToast'), "error");
     }
 
@@ -1523,7 +1535,7 @@
 
             const maxQ = getMaxCartQuantity(p.id, defaultSize);
             const datesChosen = Boolean(document.getElementById('start-date').value && document.getElementById('end-date').value);
-            const cartQ = blockData && p.mirroredInventory ? 0 : (isInCart ? Math.min(maxQ, Math.max(1, Number((cartItems.find(i => i.id === p.id && i.size === defaultSize) || {}).qty) || 1)) : 1);
+            const cartQ = blockData && (p.mirroredInventory || SkirentUnits.isTracked(p.id)) ? 0 : (isInCart ? Math.min(maxQ, Math.max(1, Number((cartItems.find(i => i.id === p.id && i.size === defaultSize) || {}).qty) || 1)) : 1);
             targetGrid.innerHTML += `
                 <article class="card ${blockData ? 'size-blocked' : ''}" id="card-${key}">
                     <div class="img-container">
@@ -1577,7 +1589,21 @@
         ).length;
     }
 
+    function trackedCartQuantity(id, size) {
+        const matches = item => item.id === id && item.size === size;
+        return cartItems.filter(matches).reduce((qty, item) => qty + item.qty, 0) +
+            cartBundles.reduce((qty, bundle) => qty + bundle.items.filter(matches).length, 0);
+    }
+
+    function getTrackedMax(id, size) {
+        if (!mirroredAvailabilityLoaded) return 0;
+        const start = document.getElementById('start-date').value;
+        const end = document.getElementById('end-date').value;
+        return start && end ? SkirentUnits.availableCount(blockedDatesFromServer, id, size, start, end) : SkirentUnits.unitIds(id, size).length;
+    }
+
     function getMaxCartQuantity(id, size) {
+        if (SkirentUnits.isTracked(id)) return getTrackedMax(id, size);
         if (mirroredAvailabilityPending(id, size)) return 0;
         return Math.max(0, getProductStock(id) - getBlockedUnitCount(id, size));
     }
@@ -1746,7 +1772,7 @@
                 const pId = pIdEl.value;
                 const size = sizeEl.value;
                 const blockData = getProductBlockData(pId, size);
-                if(blockData) {
+                if (blockData || (SkirentUnits.isTracked(pId) && trackedCartQuantity(pId, size) >= getTrackedMax(pId, size))) {
                     const foundProd = products.find(p => p.id === pId);
                     blockedItemInfo = { 
                         name: foundProd ? translateProductName(foundProd) : (catNames[currentLang][c] || c), 
@@ -1778,7 +1804,7 @@
         activeCats.forEach(c => {
             const pId = document.getElementById(`wb-${c}`).value;
             const size = document.getElementById(`wbs-${c}`).value;
-            if (isProductBlocked(pId, size)) anyBlocked = true;
+            if (isProductBlocked(pId, size) || (SkirentUnits.isTracked(pId) && trackedCartQuantity(pId, size) >= getTrackedMax(pId, size))) anyBlocked = true;
             const foundProd = products.find(p => p.id === pId);
             bundle.items.push({ id: pId, name: foundProd ? foundProd.name : c, size: size });
         });
@@ -2000,6 +2026,14 @@
             cartBundles.some(b => b.items.some(i => sizeWasCorrected(i.id, i.size)))) {
             checkCartValidity();
             updateUI();
+            return;
+        }
+
+        const tracked = [...cartItems, ...cartBundles.flatMap(b => b.items)].find(i =>
+            SkirentUnits.isTracked(i.id) && trackedCartQuantity(i.id, i.size) > getTrackedMax(i.id, i.size));
+        if (tracked) {
+            const p = products.find(x => x.id === tracked.id);
+            showToast(t('qtyOverStockToast', p ? translateProductName(p) : tracked.id), 'error', 7000);
             return;
         }
 
@@ -2246,9 +2280,12 @@
         const pSelect = document.getElementById('admin-prod-select');
         pSelect.innerHTML = products.map(p => `<option value="${p.id}">${translateProductName(p)} (${genderNames[currentLang][p.gender] || p.gender})</option>`).join('');
         
+        const sizeSelect = document.getElementById('admin-size-select');
+        sizeSelect.onchange = updateAdminUnitOptions;
         pSelect.onchange = () => {
             const prod = products.find(p => p.id === pSelect.value);
-            document.getElementById('admin-size-select').innerHTML = (prod.sizes || sizes[prod.cat]).map(s => `<option value="${s}">${s}</option>`).join('');
+            sizeSelect.innerHTML = (prod.sizes || sizes[prod.cat]).map(s => `<option value="${s}">${s}</option>`).join('');
+            updateAdminUnitOptions();
         };
         pSelect.onchange();
 
@@ -2257,6 +2294,29 @@
         renderAdminOrders();
         showModal('adminModal');
         scheduleAdminBlockRollover();
+    }
+
+    function unitName(unitId) {
+        const number = unitId.slice(1);
+        return currentLang === 'he' ? `זוג מלאי ${number}` : `Inventory pair ${number}`;
+    }
+
+    function updateAdminUnitOptions() {
+        const id = document.getElementById('admin-prod-select').value;
+        const size = document.getElementById('admin-size-select').value;
+        const ids = SkirentUnits.unitIds(id, size);
+        const field = document.getElementById('admin-unit-field');
+        field.hidden = !ids.length;
+        field.style.display = ids.length ? '' : 'none';
+        const label = document.getElementById('admin-unit-label');
+        label.textContent = currentLang === 'he' ? 'איזה זוג לחסום?' : 'Which pair to block?';
+        const select = document.getElementById('admin-unit-select');
+        select.replaceChildren(new Option(currentLang === 'he' ? 'בחרו זוג מהמלאי' : 'Choose an inventory pair', ''), ...ids.map(unitId => new Option(unitName(unitId), unitId)));
+    }
+
+    function blockTitle(block) {
+        const label = `${blockDisplayName(block)} (${block.size})`;
+        return SkirentUnits.unitIds(block.productId, block.size).includes(block.unitId) ? `${label} · ${unitName(block.unitId)}` : label;
     }
 
     function blockDisplayName(block) {
@@ -2270,7 +2330,7 @@
         pendingBlockChange = { action, block: { ...block } };
         const adding = action === 'add';
         document.getElementById('admin-block-confirm-title').textContent = t(adding ? 'confirmCreateBlockText' : 'confirmReleaseBlockText');
-        document.getElementById('admin-block-confirm-product').textContent = `${blockDisplayName(block)} (${block.size})`;
+        document.getElementById('admin-block-confirm-product').textContent = blockTitle(block);
         document.getElementById('admin-block-confirm-dates-label').textContent = t('datesLabel');
         document.getElementById('admin-block-confirm-range').textContent = `${block.startDate} – ${block.endDate}`;
         const returnNote = document.getElementById('admin-block-confirm-return');
@@ -2294,6 +2354,14 @@
         if (!start || !end || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) { showToast(t('blockDatesRequiredToast'), "error"); return; }
         if (end < start) { showToast(t('blockEndBeforeStartToast'), "error"); return; }
         const block = { productId: pId, productName: prod.name, size, startDate: start, endDate: end };
+        if (SkirentUnits.isTracked(pId)) {
+            const unitId = document.getElementById('admin-unit-select').value;
+            if (!SkirentUnits.unitIds(pId, size).includes(unitId)) {
+                showToast(currentLang === 'he' ? 'יש לבחור זוג לחסימה.' : 'Choose a pair to block.', 'error');
+                return;
+            }
+            block.unitId = unitId;
+        }
         if (document.getElementById('admin-rental-buffer').checked) {
             // Date-only math: the customer remains covered through calendar day five, including DST changes.
             const through = new Date(`${end}T00:00:00Z`);
@@ -2327,12 +2395,16 @@
             if (!Array.isArray(fresh)) throw new Error('Invalid holds response');
             let updated;
             if (action === 'add') {
+                if (block.unitId && SkirentUnits.unavailableIds(fresh, block.productId, block.size, block.startDate, block.endDate).has(block.unitId)) {
+                    showToast(currentLang === 'he' ? 'הזוג כבר חסום בחלק מהתאריכים.' : 'This pair is already held for some of those dates.', 'error');
+                    return;
+                }
                 let id = Date.now();
                 while (fresh.some(item => String(item.id) === String(id))) id++;
                 updated = [...fresh, { id, ...block }];
             } else {
                 const matches = fresh.filter(item => String(item.id) === String(block.id));
-                const fields = ['productId', 'productName', 'size', 'startDate', 'endDate', 'rentalReturnDate'];
+                const fields = ['productId', 'productName', 'size', 'startDate', 'endDate', 'rentalReturnDate', 'unitId'];
                 if (matches.length !== 1 || fields.some(field => matches[0][field] !== block[field])) {
                     blockedDatesFromServer = fresh;
                     renderAdminList();
@@ -2410,7 +2482,7 @@
             item.className = 'admin-block-item';
             const detail = document.createElement('div');
             const name = document.createElement('b');
-            name.textContent = `${blockDisplayName(block)} (${block.size})`;
+            name.textContent = blockTitle(block);
             const range = document.createElement('bdi');
             range.dir = 'ltr';
             range.textContent = `${block.startDate} – ${block.endDate}`;
