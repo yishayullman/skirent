@@ -1200,6 +1200,22 @@
         'קסדה-ילדים-2': 1
     };
 
+    // Narrow catalog correction: only restrict legacy listings with a verified physical size.
+    // All other size pickers and products keep their existing options pending a stock check.
+    const verifiedCustomerSizes = {
+        'coat-men-1': ['L'],           // physical men's jacket 4 (blue/gray)
+        'coat-women-1': ['M'],        // physical women's jacket 1 (white)
+        'coat-kids-1': ['XL'],        // physical kids' jacket 1
+        'קסדה-מבוגרים-1': ['M', 'L'] // gray adult helmets
+    };
+    function customerSizes(p) {
+        return verifiedCustomerSizes[p.id] || p.sizes || sizes[p.cat];
+    }
+    function sizeWasCorrected(id, size) {
+        const verified = verifiedCustomerSizes[id];
+        return Array.isArray(verified) && !verified.includes(size);
+    }
+
     let cartItems = JSON.parse(localStorage.getItem('skiCartItems')) || [];
     let cartBundles = JSON.parse(localStorage.getItem('skiCartBundles')) || [];
 
@@ -1363,6 +1379,7 @@
     }
 
     function getProductBlockData(id, size) {
+        if (sizeWasCorrected(id, size)) return { correctedSize: true };
         // No dates are needed to disable an item while its required block is not live.
         if (mirroredAvailabilityPending(id, size)) return { pending: true };
         const sDate = document.getElementById('start-date').value;
@@ -1483,7 +1500,7 @@
         entries.forEach(({ p, key, cat }) => {
             // בוחרים כברירת מחדל את המידה הראשונה שפנויה בתאריכים שנבחרו;
             // אם כולן תפוסות, נופלים חזרה למידה הראשונה ומציגים שהיא תפוסה
-            const prodSizes = p.sizes || sizes[p.cat];
+            const prodSizes = customerSizes(p);
             const availableSize = prodSizes.find(s => !isProductBlocked(p.id, s));
             const keptSize = chosenSizes[key];
             const defaultSize = (keptSize && prodSizes.includes(keptSize)) ? keptSize : (availableSize || prodSizes[0]);
@@ -1696,7 +1713,7 @@
                         ${products.filter(p => !p.set && p.cat === c && (p.gender === g || (p.gender === 'מבוגרים' && g !== 'ילדים'))).map(p => `<option value="${p.id}">${translateProductName(p)}</option>`).join('')}
                     </select>
                     <select id="wbs-${c}" class="wiz-size" onchange="checkWizardSelectionValidity()">
-                        ${((products.find(p => !p.set && p.cat === c && (p.gender === g || (p.gender === 'מבוגרים' && g !== 'ילדים'))) || {}).sizes || sizes[c]).map(s => `<option value="${s}">${s}</option>`).join('')}
+                        ${customerSizes(products.find(p => !p.set && p.cat === c && (p.gender === g || (p.gender === 'מבוגרים' && g !== 'ילדים'))) || { cat: c }).map(s => `<option value="${s}">${s}</option>`).join('')}
                     </select>
                 </div>
             </div>
@@ -1711,7 +1728,7 @@
         const sizeSel = document.getElementById(`wbs-${c}`);
         if (!sel || !sizeSel) return;
         const prod = products.find(p => p.id === sel.value);
-        const list = (prod && prod.sizes) || sizes[c];
+        const list = customerSizes(prod || { cat: c });
         sizeSel.innerHTML = list.map(s => `<option value="${s}">${s}</option>`).join('');
     }
 
@@ -1980,6 +1997,12 @@
 
         if(!nameInput.value.trim()) { showToast(t('nameRequiredForOrderToast'), "error"); return; }
         if(!sInput.value || !eInput.value) { showToast(t('datesRequiredToast'), "error"); return; }
+        if (cartItems.some(i => sizeWasCorrected(i.id, i.size)) ||
+            cartBundles.some(b => b.items.some(i => sizeWasCorrected(i.id, i.size)))) {
+            checkCartValidity();
+            updateUI();
+            return;
+        }
 
         const btnBit = document.getElementById('pay-btn-bit');
         const btnPaybox = document.getElementById('pay-btn-paybox');
